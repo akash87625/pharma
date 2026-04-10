@@ -100,6 +100,13 @@ After running `npm run seed`:
 5. Start MongoDB: `mongod` (in a separate terminal)
 6. MongoDB will run on `mongodb://localhost:27017`
 
+#### Option 1b: Docker (Recommended for local development)
+If you have Docker Desktop installed, you can start MongoDB with:
+
+```bash
+docker compose up -d
+```
+
 #### Option 2: MongoDB Atlas (Cloud - Recommended for Production)
 1. Create account at [MongoDB Atlas](https://www.mongodb.com/atlas)
 2. Create a free cluster
@@ -124,6 +131,10 @@ After running `npm run seed`:
 
    JWT_SECRET=your-super-secret-jwt-key-change-this-in-production-very-long-random-string
    PORT=5000
+
+   # Real-world default: MongoDB is required.
+   # Set this to true only to demo without MongoDB.
+   DEMO_IN_MEMORY=false
    ```
 
 3. **Seed the Database** (Optional - adds sample data)

@@ -6,7 +6,7 @@ const bcrypt = require('bcryptjs');
 const router = express.Router();
 
 // Import shared in-memory users from middleware
-const { inMemoryUsers } = require('../middleware/auth');
+const { auth, inMemoryUsers } = require('../middleware/auth');
 
 // Check if using in-memory DB
 const isInMemory = () => !require('mongoose').connection.readyState;
@@ -74,7 +74,7 @@ router.post('/register', [
 
     const token = jwt.sign(
       { userId: user._id },
-      process.env.JWT_SECRET || 'your-secret-key',
+      process.env.JWT_SECRET || 'fallback-secret',
       { expiresIn: '7d' }
     );
 
@@ -141,7 +141,7 @@ router.post('/login', [
 
     const token = jwt.sign(
       { userId: user._id },
-      process.env.JWT_SECRET || 'your-secret-key',
+      process.env.JWT_SECRET || 'fallback-secret',
       { expiresIn: '7d' }
     );
 
@@ -156,35 +156,16 @@ router.post('/login', [
 });
 
 // Get current user
-router.get('/me', (req, res) => {
-  try {
-    const token = req.header('Authorization')?.replace('Bearer ', '');
-    if (!token) {
-      return res.status(401).json({ error: 'No token provided' });
-    }
+router.get('/me', auth, (req, res) => {
+  const user =
+    typeof req.user?.toJSON === 'function'
+      ? req.user.toJSON()
+      : (() => {
+          const { password, ...rest } = req.user || {};
+          return rest;
+        })();
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback-secret');
-    let user;
-
-    if (isInMemory()) {
-      user = inMemoryUsers.find(u => u._id === decoded.userId);
-      if (user) {
-        const { password, ...userWithoutPassword } = user;
-        return res.json({ user: userWithoutPassword });
-      }
-    } else {
-      // Would need to fetch from MongoDB
-      return res.status(500).json({ error: 'Database not available' });
-    }
-
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid token' });
-    }
-
-    res.json({ user });
-  } catch (error) {
-    res.status(401).json({ error: 'Invalid token' });
-  }
+  return res.json({ user });
 });
 
 module.exports = router;

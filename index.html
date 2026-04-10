@@ -976,7 +976,7 @@ function init() {
   }
 
   // Display user info
-http://localhost:3000http://localhost:3000http://localhost:3000  const user = JSON.parse(localStorage.getItem('pharmaflow_user'));
+  const user = JSON.parse(localStorage.getItem('pharmaflow_user'));
   if (user) {
     document.getElementById('userInfo').textContent = `${user.name} (${user.clinic})`;
   }
@@ -994,6 +994,94 @@ async function loadMedicines() {
     console.error('Failed to load medicines:', error);
     toast('Failed to load data', 'critical');
   }
+}
+
+function clearForm() {
+  document.getElementById('fName').value = '';
+  document.getElementById('fCategory').value = '';
+  document.getElementById('fUnit').value = 'Tablets';
+  document.getElementById('fQty').value = '';
+  document.getElementById('fThreshold').value = '';
+  document.getElementById('fExpiry').value = '';
+  document.getElementById('fBatch').value = '';
+  document.getElementById('fSupplier').value = '';
+  document.getElementById('fReorder').value = '';
+}
+
+function getFormData() {
+  return {
+    name: document.getElementById('fName').value.trim(),
+    category: document.getElementById('fCategory').value,
+    unit: document.getElementById('fUnit').value,
+    quantity: Number(document.getElementById('fQty').value),
+    threshold: Number(document.getElementById('fThreshold').value),
+    expiry: document.getElementById('fExpiry').value,
+    batch: document.getElementById('fBatch').value.trim() || undefined,
+    supplier: document.getElementById('fSupplier').value.trim() || undefined,
+    reorder: document.getElementById('fReorder').value ? Number(document.getElementById('fReorder').value) : undefined
+  };
+}
+
+function validateFormData(payload) {
+  if (!payload.name) return 'Medicine name is required';
+  if (!payload.category) return 'Category is required';
+  if (!payload.quantity && payload.quantity !== 0) return 'Quantity is required';
+  if (!payload.threshold) return 'Threshold is required';
+  if (!payload.expiry) return 'Expiry date is required';
+  if (payload.quantity < 0) return 'Quantity cannot be negative';
+  if (payload.threshold < 1) return 'Threshold must be at least 1';
+  if (payload.reorder !== undefined && payload.reorder < 1) return 'Reorder quantity must be at least 1';
+  return null;
+}
+
+async function saveMedicine() {
+  const payload = getFormData();
+  const validationError = validateFormData(payload);
+  if (validationError) {
+    toast(`❌ ${validationError}`, 'critical');
+    return;
+  }
+
+  try {
+    if (editingId) {
+      await apiRequest(`/medicines/${editingId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+      toast('✅ Medicine updated', 'ok');
+    } else {
+      await apiRequest('/medicines', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      toast('✅ Medicine added', 'ok');
+    }
+    closeModal();
+    await loadMedicines();
+  } catch (error) {
+    toast(`❌ ${error.message || 'Failed to save medicine'}`, 'critical');
+  }
+}
+
+function openEditModal(id) {
+  const medicine = medicines.find(m => m._id === id);
+  if (!medicine) {
+    toast('❌ Medicine not found', 'critical');
+    return;
+  }
+
+  editingId = id;
+  document.getElementById('modalTitle').textContent = '✏ Edit Medicine';
+  document.getElementById('fName').value = medicine.name || '';
+  document.getElementById('fCategory').value = medicine.category || '';
+  document.getElementById('fUnit').value = medicine.unit || 'Tablets';
+  document.getElementById('fQty').value = medicine.quantity ?? '';
+  document.getElementById('fThreshold').value = medicine.threshold ?? '';
+  document.getElementById('fExpiry').value = medicine.expiry ? new Date(medicine.expiry).toISOString().split('T')[0] : '';
+  document.getElementById('fBatch').value = medicine.batch || '';
+  document.getElementById('fSupplier').value = medicine.supplier || '';
+  document.getElementById('fReorder').value = medicine.reorder ?? '';
+  document.getElementById('medModal').classList.add('open');
 }
 
 /* ==================== STATUS LOGIC ==================== */
