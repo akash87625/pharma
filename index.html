@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PharmaFlow — Medicine Inventory Dashboard</title>
+<link rel="manifest" href="manifest.json"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+  /* ===================== CSS VARIABLES ===================== */
+  :root {
+    --bg:        #f8fafc;
+    --bg2:       #ffffff;
+    --bg3:       #f1f5f9;
+    --border:    #e2e8f0;
+    --border2:   #cbd5e1;
+    --text:      #1e293b;
+    --muted:     #64748b;
+    --accent:    #00d4aa;
+    --accent2:   #0099ff;
+    --ok:        #22c55e;
+    --low:       #f59e0b;
+    --critical:  #ef4444;
+    --expired:   #a855f7;
+    --card-r:    14px;
+    --mono:      'DM Mono', monospace;
+    --head:      'Syne', sans-serif;
+    --body:      'DM Sans', sans-serif;
+  }
+
+  /* ===================== RESET ===================== */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { font-size: 16px; scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--body);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ===================== LAYOUT ===================== */
+  .app { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100vh; }
+
+  /* ===================== HEADER ===================== */
+  header {
+    background: rgba(248,250,252,0.95);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .logo-icon {
+    width: 40px; height: 40px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    font-size: 20px;
+  }
+  .logo-text {
+    font-family: var(--head);
+    font-weight: 900;
+    font-size: 1.5rem;
+    letter-spacing: -0.5px;
+  }
+  .logo-text span { color: var(--accent); }
+  .logo-badge {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    color: var(--muted);
+    padding: 2px 7px;
+    border-radius: 4px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .header-right { display: flex; align-items: center; gap: 1rem; }
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--ok);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .live-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--ok);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%,100%{ opacity:1; transform:scale(1); }
+    50%{ opacity:0.5; transform:scale(1.3); }
+  }
+  #currentTime {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+
+  /* ===================== MAIN ===================== */
+  main { flex: 1; padding: 2.5rem; max-width: 1500px; margin: 0 auto; width: 100%; }
+
+  /* ===================== STATS ROW ===================== */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 1.25rem;
+    margin-bottom: 2.5rem;
+  }
+  .stat-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--card-r);
+    padding: 1.1rem 1.3rem;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+  .stat-card::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    border-radius: var(--card-r) var(--card-r) 0 0;
+  }
+  .stat-card.total::after  { background: var(--accent2); }
+  .stat-card.ok::after     { background: var(--ok); }
+  .stat-card.low::after    { background: var(--low); }
+  .stat-card.critical::after { background: var(--critical); }
+  .stat-card.expired::after  { background: var(--expired); }
+  .stat-card:hover { transform: translateY(-2px); border-color: var(--border2); }
+  .stat-label {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 0.5rem;
+  }
+  .stat-num {
+    font-family: var(--head);
+    font-size: 2.5rem;
+    font-weight: 900;
+    line-height: 1;
+  }
+  .stat-card.total .stat-num   { color: var(--accent2); }
+  .stat-card.ok .stat-num      { color: var(--ok); }
+  .stat-card.low .stat-num     { color: var(--low); }
+  .stat-card.critical .stat-num{ color: var(--critical); }
+  .stat-card.expired .stat-num { color: var(--expired); }
+  .stat-sub { font-size: 0.75rem; color: var(--muted); margin-top: 0.25rem; }
+
+  /* ===================== TOOLBAR ===================== */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    flex-wrap: wrap;
+  }
+  .search-wrap {
+    flex: 1;
+    min-width: 200px;
+    position: relative;
+  }
+  .search-wrap svg {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .search-wrap input {
+    width: 100%;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--body);
+    font-size: 0.88rem;
+    padding: 0.55rem 1rem 0.55rem 2.5rem;
+    border-radius: 8px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-wrap input::placeholder { color: var(--muted); }
+  select.filter-sel {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    padding: 0.55rem 1rem;
+    border-radius: 8px;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.2s;
+    letter-spacing: 0.05em;
+  }
+  select.filter-sel:focus { border-color: var(--accent); }
+  select.filter-sel option { background: var(--bg2); }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-family: var(--head);
+    font-size: 0.88rem;
+    font-weight: 700;
+    padding: 0.6rem 1.2rem;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), #00b894);
+    color: #0b0f1a;
+  }
+  .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .btn-danger {
+    background: rgba(239,68,68,0.15);
+    color: var(--critical);
+    border: 1px solid rgba(239,68,68,0.3);
+  }
+  .btn-danger:hover { background: rgba(239,68,68,0.25); }
+  .btn-outline {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+  }
+  .btn-outline:hover { background: rgba(0,212,170,0.1); }
+  .btn-ghost {
+    background: var(--bg2);
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover { color: var(--text); border-color: var(--border2); }
+
+  /* ===================== TWO-COLUMN LAYOUT ===================== */
+  .two-col { display: grid; grid-template-columns: 1fr 380px; gap: 2rem; align-items: start; }
+
+  /* ===================== INVENTORY TABLE ===================== */
+  .panel {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--card-r);
+    overflow: hidden;
+  }
+  .panel-head {
+    padding: 1.2rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .panel-title {
+    font-family: var(--head);
+    font-weight: 800;
+    font-size: 1.1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .panel-count {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    color: var(--muted);
+    padding: 2px 8px;
+    border-radius: 20px;
+  }
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+  thead tr {
+    background: var(--bg3);
+    border-bottom: 1px solid var(--border);
+  }
+  th {
+    padding: 0.8rem 1rem;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+  th:hover { color: var(--text); }
+  th .sort-icon { opacity: 0.4; margin-left: 3px; }
+  th.active-sort .sort-icon { opacity: 1; color: var(--accent); }
+  tbody tr {
+    border-bottom: 1px solid rgba(30,45,69,0.5);
+    transition: background 0.15s;
+  }
+  tbody tr:hover { background: rgba(0,0,0,0.025); }
+  tbody tr:last-child { border-bottom: none; }
+  td {
+    padding: 0.8rem 1rem;
+    vertical-align: middle;
+  }
+  td.name-cell {
+    font-weight: 600;
+    color: var(--text);
+    max-width: 180px;
+  }
+  td.name-cell .med-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  td.name-cell .med-category {
+    font-size: 0.7rem;
+    color: var(--muted);
+    font-family: var(--mono);
+    margin-top: 2px;
+  }
+  td.qty-cell {
+    font-family: var(--mono);
+    font-weight: 500;
+  }
+  .qty-bar-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 90px; }
+  .qty-num { font-family: var(--mono); font-size: 0.8rem; }
+  .qty-bar {
+    height: 3px;
+    background: var(--bg3);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .qty-fill { height: 100%; border-radius: 2px; transition: width 0.4s; }
+  td.expiry-cell { font-family: var(--mono); font-size: 0.78rem; }
+  .days-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-family: var(--mono);
+    font-size: 0.67rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+  .pill-ok       { background: rgba(34,197,94,0.12);  color: var(--ok);       border: 1px solid rgba(34,197,94,0.25); }
+  .pill-low      { background: rgba(245,158,11,0.12); color: var(--low);      border: 1px solid rgba(245,158,11,0.25); }
+  .pill-critical { background: rgba(239,68,68,0.12);  color: var(--critical); border: 1px solid rgba(239,68,68,0.25); }
+  .pill-expired  { background: rgba(168,85,247,0.12); color: var(--expired);  border: 1px solid rgba(168,85,247,0.25); }
+  .pill-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .action-btns { display: flex; gap: 6px; }
+  .icon-btn {
+    width: 28px; height: 28px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg3);
+    color: var(--muted);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: all 0.15s;
+    font-size: 13px;
+  }
+  .icon-btn:hover.edit  { color: var(--accent); border-color: var(--accent); background: rgba(0,212,170,0.1); }
+  .icon-btn:hover.del   { color: var(--critical); border-color: var(--critical); background: rgba(239,68,68,0.1); }
+  .empty-state {
+    padding: 4rem;
+    text-align: center;
+    color: var(--muted);
+  }
+  .empty-state .es-icon { font-size: 3rem; margin-bottom: 1rem; }
+  .empty-state p { font-size: 0.9rem; }
+
+  /* ===================== REORDER PANEL ===================== */
+  .reorder-panel { display: flex; flex-direction: column; gap: 1.2rem; }
+  .reorder-item {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    position: relative;
+    transition: border-color 0.2s;
+    animation: slideIn 0.3s ease;
+  }
+  @keyframes slideIn { from{ opacity:0; transform:translateX(20px); } to{ opacity:1; transform:translateX(0); } }
+  .reorder-item:hover { border-color: var(--border2); }
+  .reorder-item.is-expired { border-left: 3px solid var(--expired); }
+  .reorder-item.is-critical { border-left: 3px solid var(--critical); }
+  .reorder-med-name { font-weight: 600; font-size: 0.88rem; margin-bottom: 0.3rem; }
+  .reorder-meta {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .reorder-detail {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+  }
+  .reorder-suggest {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    color: var(--accent);
+    margin-top: 0.4rem;
+  }
+
+  /* ===================== MODAL ===================== */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(8px);
+    z-index: 1000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--bg2);
+    border: 1px solid var(--border2);
+    border-radius: 16px;
+    width: 100%;
+    max-width: 520px;
+    padding: 2.5rem;
+    position: relative;
+    animation: modalPop 0.25s cubic-bezier(0.34,1.56,0.64,1);
+    box-shadow: 0 32px 80px rgba(0,0,0,0.5);
+  }
+  @keyframes modalPop { from{ opacity:0; transform:scale(0.9); } to{ opacity:1; transform:scale(1); } }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1.5rem;
+  }
+  .modal-title { font-family: var(--head); font-size: 1.25rem; font-weight: 800; }
+  .modal-close {
+    width: 32px; height: 32px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 1.1rem;
+    display: grid;
+    place-items: center;
+    transition: all 0.15s;
+  }
+  .modal-close:hover { color: var(--text); border-color: var(--border2); }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .form-group { display: flex; flex-direction: column; gap: 0.4rem; }
+  .form-group.full { grid-column: 1 / -1; }
+  label {
+    font-family: var(--mono);
+    font-size: 0.67rem;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--muted);
+  }
+  input, select.form-sel {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--body);
+    font-size: 0.88rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: 8px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    width: 100%;
+  }
+  input:focus, select.form-sel:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(0,212,170,0.1);
+  }
+  input::placeholder { color: var(--muted); }
+  select.form-sel option { background: var(--bg2); }
+  .form-hint { font-size: 0.72rem; color: var(--muted); }
+  .modal-footer { display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.5rem; }
+
+  /* ===================== REORDER MODAL ===================== */
+  .reorder-modal-list { display: flex; flex-direction: column; gap: 0.5rem; max-height: 400px; overflow-y: auto; }
+  .reorder-modal-item {
+    display: grid;
+    grid-template-columns: 1fr auto auto auto;
+    gap: 1rem;
+    align-items: center;
+    padding: 0.7rem 0.9rem;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 0.82rem;
+  }
+  .rm-name { font-weight: 600; }
+  .rm-detail { font-family: var(--mono); font-size: 0.7rem; color: var(--muted); }
+  .rm-suggest { font-family: var(--mono); font-size: 0.72rem; color: var(--accent); }
+
+  /* ===================== TOAST ===================== */
+  #toast {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    pointer-events: none;
+  }
+  .toast-item {
+    background: var(--bg2);
+    border: 1px solid var(--border2);
+    border-radius: 10px;
+    padding: 0.8rem 1.2rem;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.83rem;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    animation: toastIn 0.3s cubic-bezier(0.34,1.56,0.64,1);
+    pointer-events: all;
+  }
+  @keyframes toastIn { from{ opacity:0; transform:translateX(30px); } to{ opacity:1; transform:translateX(0); } }
+  .toast-item.fadeOut { animation: toastOut 0.3s ease forwards; }
+  @keyframes toastOut { to{ opacity:0; transform:translateX(30px); } }
+
+  /* ===================== ALERT BANNER ===================== */
+  .alert-banner {
+    background: rgba(239,68,68,0.08);
+    border: 1px solid rgba(239,68,68,0.2);
+    border-radius: 10px;
+    padding: 1rem 1.5rem;
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.83rem;
+    display: none;
+  }
+  .alert-banner.show { display: flex; }
+  .alert-banner .alert-icon { font-size: 1.1rem; }
+  .alert-banner strong { color: var(--critical); }
+
+  /* ===================== TABS ===================== */
+  .tabs { display: flex; gap: 0.25rem; margin-bottom: 1rem; }
+  .tab-btn {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 0.45rem 0.9rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { background: var(--bg3); border-color: var(--border2); color: var(--text); }
+
+  /* ===================== EXPORT BUTTON AREA ===================== */
+  .reorder-actions { display: flex; gap: 0.5rem; }
+
+  /* ===================== SCROLLBAR ===================== */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+  /* ===================== RESPONSIVE ===================== */
+  @media (max-width: 1100px) {
+    .two-col { grid-template-columns: 1fr; }
+    .stats-grid { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (max-width: 700px) {
+    main { padding: 1rem; }
+    .stats-grid { grid-template-columns: 1fr 1fr; }
+    header { padding: 0 1rem; }
+    .toolbar { gap: 0.5rem; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ===== HEADER ===== -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">💊</div>
+    <div>
+      <div class="logo-text">Pharma<span>Flow</span></div>
+    </div>
+    <span class="logo-badge">v2.0</span>
+  </div>
+  <div class="header-right">
+    <div id="userInfo" style="font-family:var(--mono); font-size:0.8rem; color:var(--muted);"></div>
+    <div class="live-badge"><span class="live-dot"></span> Live Monitoring</div>
+    <div id="currentTime"></div>
+    <button class="btn btn-ghost" style="font-size:0.75rem;" onclick="logout()">Logout</button>
+  </div>
+</header>
+
+<!-- ===== MAIN ===== -->
+<main>
+
+  <!-- Alert Banner -->
+  <div class="alert-banner" id="alertBanner">
+    <span class="alert-icon">🚨</span>
+    <span id="alertText"><strong>0 items</strong> require immediate attention</span>
+  </div>
+
+  <!-- Stats Row -->
+  <div class="stats-grid">
+    <div class="stat-card total">
+      <div class="stat-label">Total Medicines</div>
+      <div class="stat-num" id="statTotal">0</div>
+      <div class="stat-sub">items in inventory</div>
+    </div>
+    <div class="stat-card ok">
+      <div class="stat-label">In Stock</div>
+      <div class="stat-num" id="statOk">0</div>
+      <div class="stat-sub">sufficient stock</div>
+    </div>
+    <div class="stat-card low">
+      <div class="stat-label">Low Stock</div>
+      <div class="stat-num" id="statLow">0</div>
+      <div class="stat-sub">needs monitoring</div>
+    </div>
+    <div class="stat-card critical">
+      <div class="stat-label">Critical</div>
+      <div class="stat-num" id="statCritical">0</div>
+      <div class="stat-sub">urgent reorder</div>
+    </div>
+    <div class="stat-card expired">
+      <div class="stat-label">Expired</div>
+      <div class="stat-num" id="statExpired">0</div>
+      <div class="stat-sub">must dispose</div>
+    </div>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div class="search-wrap">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="text" id="searchInput" placeholder="Search medicines, categories..."/>
+    </div>
+    <select class="filter-sel" id="categoryFilter">
+      <option value="">All Categories</option>
+      <option>Antibiotic</option>
+      <option>Antidiabetic</option>
+      <option>Antihypertensive</option>
+      <option>Analgesic</option>
+      <option>Antacid</option>
+      <option>Antihistamine</option>
+      <option>Vitamin / Supplement</option>
+      <option>Cardiovascular</option>
+      <option>Respiratory</option>
+      <option>Other</option>
+    </select>
+    <select class="filter-sel" id="statusFilter">
+      <option value="">All Status</option>
+      <option value="ok">In Stock</option>
+      <option value="low">Low Stock</option>
+      <option value="critical">Critical</option>
+      <option value="expired">Expired</option>
+    </select>
+    <button class="btn btn-primary" onclick="openAddModal()">＋ Add Medicine</button>
+    <button class="btn btn-outline" onclick="openReorderModal()">📋 Reorder List</button>
+  </div>
+
+  <!-- Two Column -->
+  <div class="two-col">
+
+    <!-- ===== INVENTORY TABLE ===== -->
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          📦 Inventory Board
+          <span class="panel-count" id="tableCount">0 items</span>
+        </div>
+        <div style="display:flex;gap:0.5rem;">
+          <button class="btn btn-ghost" style="font-size:0.75rem;" onclick="exportCSV()">⬇ Export CSV</button>
+          <button class="btn btn-danger" style="font-size:0.75rem;" onclick="clearExpired()">🗑 Clear Expired</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th onclick="sortBy('name')">Medicine <span class="sort-icon" id="sort-name">↕</span></th>
+              <th onclick="sortBy('quantity')">Stock <span class="sort-icon" id="sort-quantity">↕</span></th>
+              <th onclick="sortBy('expiry')">Expiry <span class="sort-icon" id="sort-expiry">↕</span></th>
+              <th>Days Left</th>
+              <th onclick="sortBy('status')">Status <span class="sort-icon" id="sort-status">↕</span></th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="inventoryBody"></tbody>
+        </table>
+        <div class="empty-state" id="emptyState" style="display:none;">
+          <div class="es-icon">🧪</div>
+          <p>No medicines found. Add your first medicine to get started.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== REORDER SIDEBAR ===== -->
+    <div>
+      <div class="panel-head" style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--card-r) var(--card-r) 0 0;border-bottom:none;">
+        <div class="panel-title">
+          🔴 Reorder Alerts
+          <span class="panel-count" id="reorderCount">0 items</span>
+        </div>
+      </div>
+      <div class="panel" style="border-radius:0 0 var(--card-r) var(--card-r);">
+        <div style="padding:1rem;" id="reorderSidebar">
+          <div class="empty-state" style="padding:2rem;">
+            <div class="es-icon">✅</div>
+            <p>All stock levels are fine!</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</main>
+</div>
+
+<!-- ===== ADD/EDIT MODAL ===== -->
+<div class="modal-overlay" id="medModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="modalTitle">Add Medicine</div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="form-grid">
+      <div class="form-group full">
+        <label>Medicine Name *</label>
+        <input type="text" id="fName" placeholder="e.g. Metformin 500mg" autocomplete="off"/>
+      </div>
+      <div class="form-group">
+        <label>Category *</label>
+        <select class="form-sel" id="fCategory">
+          <option value="">Select category</option>
+          <option>Antibiotic</option>
+          <option>Antidiabetic</option>
+          <option>Antihypertensive</option>
+          <option>Analgesic</option>
+          <option>Antacid</option>
+          <option>Antihistamine</option>
+          <option>Vitamin / Supplement</option>
+          <option>Cardiovascular</option>
+          <option>Respiratory</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Unit</label>
+        <select class="form-sel" id="fUnit">
+          <option>Tablets</option>
+          <option>Capsules</option>
+          <option>mL</option>
+          <option>Vials</option>
+          <option>Strips</option>
+          <option>Sachets</option>
+          <option>Bottles</option>
+          <option>Units</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Current Quantity *</label>
+        <input type="number" id="fQty" placeholder="e.g. 120" min="0"/>
+      </div>
+      <div class="form-group">
+        <label>Minimum Threshold *</label>
+        <input type="number" id="fThreshold" placeholder="e.g. 30" min="1"/>
+        <span class="form-hint">Low-stock alert trigger</span>
+      </div>
+      <div class="form-group">
+        <label>Expiry Date *</label>
+        <input type="date" id="fExpiry"/>
+      </div>
+      <div class="form-group">
+        <label>Batch / Lot No.</label>
+        <input type="text" id="fBatch" placeholder="e.g. BT20241201"/>
+      </div>
+      <div class="form-group">
+        <label>Supplier</label>
+        <input type="text" id="fSupplier" placeholder="e.g. MedPharma Ltd"/>
+      </div>
+      <div class="form-group">
+        <label>Reorder Qty (Suggested)</label>
+        <input type="number" id="fReorder" placeholder="e.g. 200" min="1"/>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveMedicine()">💾 Save Medicine</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== REORDER LIST MODAL ===== -->
+<div class="modal-overlay" id="reorderModal">
+  <div class="modal" style="max-width:640px;">
+    <div class="modal-header">
+      <div class="modal-title">📋 Reorder Procurement List</div>
+      <button class="modal-close" onclick="closeReorderModal()">✕</button>
+    </div>
+    <div style="font-size:0.8rem; color:var(--muted); margin-bottom:1rem; font-family:var(--mono);">
+      Generated: <span id="reorderDate"></span>
+    </div>
+    <div class="reorder-modal-list" id="reorderModalList"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeReorderModal()">Close</button>
+      <button class="btn btn-outline" onclick="printReorder()">🖨 Print List</button>
+      <button class="btn btn-primary" onclick="exportReorderCSV()">⬇ Export CSV</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== DELETE CONFIRM MODAL ===== -->
+<div class="modal-overlay" id="deleteModal">
+  <div class="modal" style="max-width:380px;">
+    <div class="modal-header">
+      <div class="modal-title">⚠ Confirm Deletion</div>
+      <button class="modal-close" onclick="closeDeleteModal()">✕</button>
+    </div>
+    <p style="color:var(--muted); font-size:0.88rem; margin-bottom:1.5rem;">
+      Are you sure you want to delete <strong id="deleteTarget" style="color:var(--text);"></strong>? This action cannot be undone.
+    </p>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeDeleteModal()">Cancel</button>
+      <button class="btn btn-danger" onclick="confirmDelete()">🗑 Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== TOAST ===== -->
+<div id="toast"></div>
+
+<script>
+/* ==================== AUTH CHECK ==================== */
+const token = localStorage.getItem('pharmaflow_token');
+if (!token) {
+  window.location.href = 'login.html';
+}
+
+/* ==================== API CONFIG ==================== */
+const API_BASE = 'http://localhost:5000/api';
+
+const apiRequest = async (endpoint, options = {}) => {
+  const config = {
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`,
+      ...options.headers
+    },
+    ...options
+  };
+
+  const response = await fetch(`${API_BASE}${endpoint}`, config);
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || 'API request failed');
+  }
+
+  return data;
+};
+
+/* ==================== FUNCTIONS ==================== */
+function logout() {
+  localStorage.removeItem('pharmaflow_token');
+  localStorage.removeItem('pharmaflow_user');
+  window.location.href = 'login.html';
+}
+
+function openAddModal() {
+  editingId = null;
+  document.getElementById('modalTitle').textContent = '＋ Add Medicine';
+  clearForm();
+  document.getElementById('medModal').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('medModal').classList.remove('open');
+}
+
+function closeDeleteModal() {
+  document.getElementById('deleteModal').classList.remove('open');
+}
+
+function closeReorderModal() {
+  document.getElementById('reorderModal').classList.remove('open');
+}
+
+/* ==================== DATA STORE ==================== */
+let medicines = [];
+let editingId = null;
+let deleteId = null;
+let sortField = 'name';
+let sortDir = 1;
+
+const SAMPLE_DATA = [
+  { id: uid(), name: 'Metformin 500mg', category: 'Antidiabetic',    unit: 'Tablets',  quantity: 12,  threshold: 50,  expiry: addDays(10),  batch: 'BT241101', supplier: 'GlaxoMed', reorder: 200 },
+  { id: uid(), name: 'Amlodipine 5mg',  category: 'Antihypertensive',unit: 'Tablets',  quantity: 8,   threshold: 30,  expiry: addDays(3),   batch: 'BT241202', supplier: 'Cipla',    reorder: 150 },
+  { id: uid(), name: 'Amoxicillin 250mg',category: 'Antibiotic',     unit: 'Capsules', quantity: 95,  threshold: 40,  expiry: addDays(180), batch: 'BT241203', supplier: 'Sun Pharma',reorder: 100 },
+  { id: uid(), name: 'Paracetamol 650mg',category: 'Analgesic',      unit: 'Tablets',  quantity: 200, threshold: 60,  expiry: addDays(300), batch: 'BT241204', supplier: 'MedPharma',reorder: 300 },
+  { id: uid(), name: 'Pantoprazole 40mg',category: 'Antacid',        unit: 'Tablets',  quantity: 28,  threshold: 30,  expiry: addDays(90),  batch: 'BT241205', supplier: 'Zydus',    reorder: 120 },
+  { id: uid(), name: 'Cetirizine 10mg',  category: 'Antihistamine',   unit: 'Tablets',  quantity: 150, threshold: 40,  expiry: addDays(400), batch: 'BT241206', supplier: 'Lupin',    reorder: 200 },
+  { id: uid(), name: 'Insulin Glargine', category: 'Antidiabetic',    unit: 'Vials',    quantity: 3,   threshold: 10,  expiry: addDays(-5),  batch: 'BT241207', supplier: 'Novo Nordisk',reorder: 20 },
+  { id: uid(), name: 'Atorvastatin 10mg',category: 'Cardiovascular',  unit: 'Tablets',  quantity: 60,  threshold: 30,  expiry: addDays(220), batch: 'BT241208', supplier: 'Ranbaxy',  reorder: 100 },
+  { id: uid(), name: 'Salbutamol Inhaler',category:'Respiratory',     unit: 'Units',    quantity: 6,   threshold: 8,   expiry: addDays(60),  batch: 'BT241209', supplier: 'GSK',      reorder: 15  },
+  { id: uid(), name: 'Vitamin D3 1000IU',category: 'Vitamin / Supplement',unit:'Tablets',quantity:180,threshold:50,  expiry: addDays(500), batch: 'BT241210', supplier: 'Abbott',   reorder: 200 },
+];
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2);
+}
+function addDays(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return d.toISOString().split('T')[0];
+}
+
+/* ==================== INIT ==================== */
+function init() {
+  loadMedicines();
+  startClock();
+  document.getElementById('searchInput').addEventListener('input', render);
+  document.getElementById('categoryFilter').addEventListener('change', render);
+  document.getElementById('statusFilter').addEventListener('change', render);
+
+  // Register service worker for PWA
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js')
+      .then(reg => console.log('SW registered'))
+      .catch(err => console.log('SW registration failed'));
+  }
+
+  // Display user info
+http://localhost:3000http://localhost:3000http://localhost:3000  const user = JSON.parse(localStorage.getItem('pharmaflow_user'));
+  if (user) {
+    document.getElementById('userInfo').textContent = `${user.name} (${user.clinic})`;
+  }
+}
+
+function save() {
+  // No longer needed - data saved to database
+}
+
+async function loadMedicines() {
+  try {
+    medicines = await apiRequest('/medicines');
+    render();
+  } catch (error) {
+    console.error('Failed to load medicines:', error);
+    toast('Failed to load data', 'critical');
+  }
+}
+
+/* ==================== STATUS LOGIC ==================== */
+function getStatus(med) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const exp = new Date(med.expiry); exp.setHours(0,0,0,0);
+  const daysLeft = Math.round((exp - today) / 86400000);
+  if (daysLeft < 0) return 'expired';
+  const pct = med.quantity / med.threshold;
+  if (pct <= 0.2) return 'critical';
+  if (pct < 1)    return 'low';
+  return 'ok';
+}
+
+function getDaysLeft(expiry) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const exp = new Date(expiry); exp.setHours(0,0,0,0);
+  return Math.round((exp - today) / 86400000);
+}
+
+/* ==================== RENDER ==================== */
+function render() {
+  const search   = document.getElementById('searchInput').value.toLowerCase();
+  const catFilt  = document.getElementById('categoryFilter').value;
+  const statFilt = document.getElementById('statusFilter').value;
+
+  let list = medicines.map(m => ({ ...m, status: getStatus(m), daysLeft: getDaysLeft(m.expiry) }));
+
+  if (search)   list = list.filter(m => m.name.toLowerCase().includes(search) || m.category.toLowerCase().includes(search));
+  if (catFilt)  list = list.filter(m => m.category === catFilt);
+  if (statFilt) list = list.filter(m => m.status === statFilt);
+
+  // Sort
+  list.sort((a, b) => {
+    let av = a[sortField], bv = b[sortField];
+    if (typeof av === 'string') av = av.toLowerCase();
+    if (typeof bv === 'string') bv = bv.toLowerCase();
+    if (av < bv) return -sortDir;
+    if (av > bv) return sortDir;
+    return 0;
+  });
+
+  updateStats();
+  renderTable(list);
+  renderReorderSidebar();
+  updateAlertBanner();
+}
+
+async function updateStats() {
+  try {
+    const stats = await apiRequest('/medicines/stats');
+    document.getElementById('statTotal').textContent    = stats.total;
+    document.getElementById('statOk').textContent      = stats.ok;
+    document.getElementById('statLow').textContent     = stats.low;
+    document.getElementById('statCritical').textContent= stats.critical;
+    document.getElementById('statExpired').textContent = stats.expired;
+  } catch (error) {
+    console.error('Failed to load stats:', error);
+  }
+}
+
+function updateAlertBanner() {
+  const urgent = medicines.filter(m => ['critical','expired'].includes(getStatus(m)));
+  const banner = document.getElementById('alertBanner');
+  if (urgent.length > 0) {
+    banner.classList.add('show');
+    document.getElementById('alertText').innerHTML =
+      `<strong>${urgent.length} item${urgent.length > 1 ? 's' : ''}</strong> require immediate attention — ${urgent.map(m=>m.name).slice(0,3).join(', ')}${urgent.length > 3 ? '...' : ''}`;
+  } else {
+    banner.classList.remove('show');
+  }
+}
+
+function renderTable(list) {
+  const tbody = document.getElementById('inventoryBody');
+  const empty = document.getElementById('emptyState');
+  document.getElementById('tableCount').textContent = list.length + ' item' + (list.length !== 1 ? 's' : '');
+
+  if (list.length === 0) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  tbody.innerHTML = list.map(m => {
+    const dl = m.daysLeft;
+    const pct = Math.min(100, (m.quantity / (m.threshold * 3)) * 100);
+    const barColor = m.status === 'ok' ? 'var(--ok)' : m.status === 'low' ? 'var(--low)' : m.status === 'critical' ? 'var(--critical)' : 'var(--expired)';
+    const pillClass = `pill-${m.status}`;
+    const statusLabel = m.status === 'ok' ? 'In Stock' : m.status === 'low' ? 'Low Stock' : m.status === 'critical' ? 'Critical' : 'Expired';
+
+    const daysHtml = dl < 0
+      ? `<span class="days-badge" style="background:rgba(168,85,247,0.15);color:var(--expired);border:1px solid rgba(168,85,247,0.25);">⛔ Expired ${Math.abs(dl)}d ago</span>`
+      : dl <= 30
+      ? `<span class="days-badge" style="background:rgba(245,158,11,0.12);color:var(--low);border:1px solid rgba(245,158,11,0.25);">⚠ ${dl}d left</span>`
+      : `<span class="days-badge" style="background:rgba(34,197,94,0.08);color:var(--ok);border:1px solid rgba(34,197,94,0.2);">✓ ${dl}d</span>`;
+
+    return `<tr>
+      <td class="name-cell">
+        <span class="med-name" title="${m.name}">${m.name}</span>
+        <span class="med-category">${m.category}${m.batch ? ' · ' + m.batch : ''}</span>
+      </td>
+      <td>
+        <div class="qty-bar-wrap">
+          <span class="qty-num" style="color:${barColor}">${m.quantity} <span style="color:var(--muted);font-size:0.7rem;">${m.unit}</span></span>
+          <div class="qty-bar"><div class="qty-fill" style="width:${pct}%;background:${barColor};"></div></div>
+          <span style="font-size:0.65rem;color:var(--muted);font-family:var(--mono);">min: ${m.threshold}</span>
+        </div>
+      </td>
+      <td class="expiry-cell">${formatDate(m.expiry)}</td>
+      <td>${daysHtml}</td>
+      <td><span class="status-pill ${pillClass}"><span class="pill-dot"></span>${statusLabel}</span></td>
+      <td>
+        <div class="action-btns">
+          <button class="icon-btn edit" title="Edit" onclick="openEditModal('${m._id}')">✏</button>
+          <button class="icon-btn del"  title="Delete" onclick="openDeleteModal('${m._id}')">🗑</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function renderReorderSidebar() {
+  const items = medicines.filter(m => ['critical','expired'].includes(getStatus(m)));
+  const el = document.getElementById('reorderSidebar');
+  const cnt = document.getElementById('reorderCount');
+  cnt.textContent = items.length + ' item' + (items.length !== 1 ? 's' : '');
+
+  if (items.length === 0) {
+    el.innerHTML = '<div class="empty-state" style="padding:2rem;"><div class="es-icon">✅</div><p>All stock levels are fine!</p></div>';
+    return;
+  }
+
+  el.innerHTML = '<div class="reorder-panel">' + items.map(m => {
+    const s = getStatus(m);
+    const dl = getDaysLeft(m.expiry);
+    const suggest = m.reorder || Math.ceil(m.threshold * 3);
+    return `<div class="reorder-item is-${s}">
+      <div class="reorder-med-name">${m.name}</div>
+      <div class="reorder-meta">
+        <span class="status-pill pill-${s}"><span class="pill-dot"></span>${s === 'expired' ? 'Expired' : 'Critical'}</span>
+        <span class="reorder-detail">${m.quantity} ${m.unit} left</span>
+        ${dl < 0 ? `<span class="reorder-detail">⛔ exp. ${Math.abs(dl)}d ago</span>` : `<span class="reorder-detail">⚠ ${dl}d left</span>`}
+      </div>
+      ${m.supplier ? `<div class="reorder-detail" style="margin-top:0.3rem;">Supplier: ${m.supplier}</div>` : ''}
+      <div class="reorder-suggest">↻ Suggest reorder: ${suggest} ${m.unit}</div>
+    </div>`;
+  }).join('') + '</div>';
+}
+
+function formatDate(d) {
+  if (!d) return '—';
+  const dt = new Date(d);
+  return dt.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+}
+
+/* ==================== SORT ==================== */
+function sortBy(field) {
+  if (sortField === field) sortDir *= -1;
+  else { sortField = field; sortDir = 1; }
+  document.querySelectorAll('.sort-icon').forEach(el => el.textContent = '↕');
+  const el = document.getElementById('sort-' + field);
+  if (el) el.textContent = sortDir === 1 ? '↑' : '↓';
+  document.querySelectorAll('th').forEach(t => t.classList.remove('active-sort'));
+  const ths = document.querySelectorAll('th');
+  ths.forEach(t => { if (t.querySelector('#sort-' + field)) t.classList.add('active-sort'); });
+  render();
+}
+
+/* ==================== DELETE ==================== */
+function openDeleteModal(id) {
+  const m = medicines.find(x => x._id === id);
+  deleteId = id;
+  document.getElementById('deleteTarget').textContent = m ? m.name : '';
+  document.getElementById('deleteModal').classList.add('open');
+}
+
+function closeDeleteModal() {
+  document.getElementById('deleteModal').classList.remove('open');
+  deleteId = null;
+}
+
+async function confirmDelete() {
+  if (!deleteId) return;
+  try {
+    await apiRequest(`/medicines/${deleteId}`, { method: 'DELETE' });
+    closeDeleteModal();
+    await loadMedicines();
+    toast('🗑 Medicine removed', 'critical');
+  } catch (error) {
+    toast('❌ Failed to delete medicine', 'critical');
+  }
+}
+
+async function clearExpired() {
+  const expiredIds = medicines.filter(m => getStatus(m) === 'expired').map(m => m._id);
+  if (expiredIds.length === 0) { toast('No expired medicines to clear', 'ok'); return; }
+
+  try {
+    await Promise.all(expiredIds.map(id => apiRequest(`/medicines/${id}`, { method: 'DELETE' })));
+    await loadMedicines();
+    toast(`🗑 ${expiredIds.length} expired medicine${expiredIds.length > 1 ? 's' : ''} cleared`, 'critical');
+  } catch (error) {
+    toast('❌ Failed to clear expired medicines', 'critical');
+  }
+}
+
+/* ==================== REORDER MODAL ==================== */
+function openReorderModal() {
+  const items = medicines.filter(m => ['critical','expired'].includes(getStatus(m)));
+  document.getElementById('reorderDate').textContent = new Date().toLocaleString('en-IN');
+  const list = document.getElementById('reorderModalList');
+
+  if (items.length === 0) {
+    list.innerHTML = '<div class="empty-state" style="padding:2rem;"><div class="es-icon">✅</div><p>No items need reordering right now.</p></div>';
+  } else {
+    list.innerHTML = `
+      <div class="reorder-modal-item" style="background:var(--bg3);font-weight:600;font-size:0.72rem;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:0.05em;">
+        <span>Medicine</span><span>Stock</span><span>Status</span><span>Suggest Qty</span>
+      </div>
+      ` + items.map(m => {
+        const s = getStatus(m);
+        const suggest = m.reorder || Math.ceil(m.threshold * 3);
+        return `<div class="reorder-modal-item">
+          <div>
+            <div class="rm-name">${m.name}</div>
+            <div class="rm-detail">${m.category} · ${m.supplier || 'N/A'}</div>
+          </div>
+          <div class="rm-detail">${m.quantity} ${m.unit}</div>
+          <span class="status-pill pill-${s}"><span class="pill-dot"></span>${s === 'expired' ? 'Expired' : 'Critical'}</span>
+          <div class="rm-suggest">↻ ${suggest} ${m.unit}</div>
+        </div>`;
+      }).join('');
+  }
+  document.getElementById('reorderModal').classList.add('open');
+}
+
+function closeReorderModal() {
+  document.getElementById('reorderModal').classList.remove('open');
+}
+
+function printReorder() {
+  const items = medicines.filter(m => ['critical','expired'].includes(getStatus(m)));
+  const rows = items.map(m => {
+    const s = getStatus(m);
+    const suggest = m.reorder || Math.ceil(m.threshold * 3);
+    return `<tr><td>${m.name}</td><td>${m.category}</td><td>${m.quantity} ${m.unit}</td><td>${s.toUpperCase()}</td><td>${suggest} ${m.unit}</td><td>${m.supplier||'—'}</td></tr>`;
+  }).join('');
+  const win = window.open('','_blank');
+  win.document.write(`<html><head><title>PharmaFlow Reorder List</title>
+    <style>body{font-family:sans-serif;padding:2rem;}h1{font-size:1.2rem;margin-bottom:0.5rem;}
+    p{color:#666;font-size:0.85rem;margin-bottom:1.5rem;}
+    table{border-collapse:collapse;width:100%;}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left;}
+    th{background:#f0f4f8;font-size:0.75rem;text-transform:uppercase;}tr:nth-child(even){background:#f9f9f9;}</style>
+  </head><body>
+    <h1>PharmaFlow — Reorder Procurement List</h1>
+    <p>Generated: ${new Date().toLocaleString('en-IN')}</p>
+    <table><tr><th>Medicine</th><th>Category</th><th>Current Stock</th><th>Status</th><th>Suggest Reorder</th><th>Supplier</th></tr>${rows}</table>
+  </body></html>`);
+  win.document.close(); win.print();
+}
+
+/* ==================== CSV EXPORT ==================== */
+function exportCSV() {
+  const headers = ['Name','Category','Unit','Quantity','Threshold','Expiry','Days Left','Status','Batch','Supplier'];
+  const rows = medicines.map(m => {
+    const s = getStatus(m);
+    const dl = getDaysLeft(m.expiry);
+    return [m.name, m.category, m.unit, m.quantity, m.threshold, m.expiry, dl, s, m.batch||'', m.supplier||''].join(',');
+  });
+  const csv = [headers.join(','), ...rows].join('\n');
+  downloadFile('pharmaflow_inventory_' + today() + '.csv', csv, 'text/csv');
+  toast('⬇ Inventory exported as CSV', 'ok');
+}
+
+function exportReorderCSV() {
+  const items = medicines.filter(m => ['critical','expired'].includes(getStatus(m)));
+  if (!items.length) { toast('No reorder items to export', 'low'); return; }
+  const headers = ['Medicine','Category','Unit','Current Qty','Min Threshold','Status','Suggest Reorder','Supplier','Batch'];
+  const rows = items.map(m => {
+    const s = getStatus(m);
+    const suggest = m.reorder || Math.ceil(m.threshold * 3);
+    return [m.name,m.category,m.unit,m.quantity,m.threshold,s,suggest,m.supplier||'',m.batch||''].join(',');
+  });
+  downloadFile('pharmaflow_reorder_' + today() + '.csv', [headers.join(','),...rows].join('\n'), 'text/csv');
+  toast('⬇ Reorder list exported', 'ok');
+}
+
+function downloadFile(name, content, type) {
+  const blob = new Blob([content], { type });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function today() {
+  return new Date().toISOString().split('T')[0].replace(/-/g,'');
+}
+
+/* ==================== TOAST ==================== */
+function toast(msg, type='ok') {
+  const colors = { ok: 'var(--ok)', low: 'var(--low)', critical: 'var(--critical)' };
+  const el = document.createElement('div');
+  el.className = 'toast-item';
+  el.style.borderLeft = `3px solid ${colors[type] || colors.ok}`;
+  el.textContent = msg;
+  document.getElementById('toast').appendChild(el);
+  setTimeout(() => { el.classList.add('fadeOut'); setTimeout(() => el.remove(), 300); }, 3000);
+}
+
+/* ==================== CLOCK ==================== */
+function startClock() {
+  function tick() {
+    document.getElementById('currentTime').textContent =
+      new Date().toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+  }
+  tick();
+  setInterval(tick, 1000);
+}
+
+/* ==================== KEYBOARD SHORTCUTS ==================== */
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    closeModal(); closeReorderModal(); closeDeleteModal();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+    e.preventDefault();
+    document.getElementById('searchInput').focus();
+  }
+});
+
+/* ==================== CLICK OUTSIDE MODAL ==================== */
+document.querySelectorAll('.modal-overlay').forEach(ov => {
+  ov.addEventListener('click', e => {
+    if (e.target === ov) {
+      closeModal(); closeReorderModal(); closeDeleteModal();
+    }
+  });
+});
+
+/* ==================== START ==================== */
+init();
+</script>
+</body>
+</html>

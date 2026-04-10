@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PharmaFlow - Register</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --bg2: #ffffff;
+    --border: #e2e8f0;
+    --border2: #cbd5e1;
+    --text: #1e293b;
+    --muted: #64748b;
+    --accent: #00d4aa;
+    --accent2: #0099ff;
+    --critical: #ef4444;
+    --mono: 'DM Mono', monospace;
+    --head: 'Syne', sans-serif;
+    --body: 'DM Sans', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--body);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+  }
+  .auth-container {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 3rem;
+    width: 100%;
+    max-width: 400px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.1);
+  }
+  .logo {
+    text-align: center;
+    margin-bottom: 2rem;
+  }
+  .logo-icon {
+    width: 50px; height: 50px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 12px;
+    display: inline-grid;
+    place-items: center;
+    font-size: 24px;
+    margin-bottom: 1rem;
+  }
+  .logo-text {
+    font-family: var(--head);
+    font-weight: 900;
+    font-size: 1.8rem;
+    letter-spacing: -0.5px;
+  }
+  .logo-text span { color: var(--accent); }
+  .form-group {
+    margin-bottom: 1.5rem;
+  }
+  label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--text);
+    margin-bottom: 0.5rem;
+  }
+  input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--body);
+    font-size: 1rem;
+    padding: 0.75rem;
+    border-radius: 8px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  input:focus { border-color: var(--accent); }
+  .btn {
+    width: 100%;
+    background: linear-gradient(135deg, var(--accent), #00b894);
+    color: #fff;
+    font-family: var(--head);
+    font-size: 1rem;
+    font-weight: 700;
+    padding: 0.75rem;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: filter 0.2s;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .btn:hover { filter: brightness(1.1); }
+  .links {
+    text-align: center;
+    margin-top: 1.5rem;
+  }
+  .links a {
+    color: var(--accent);
+    text-decoration: none;
+    font-size: 0.9rem;
+  }
+  .links a:hover { text-decoration: underline; }
+  .error {
+    background: rgba(239,68,68,0.1);
+    color: var(--critical);
+    padding: 0.75rem;
+    border-radius: 8px;
+    margin-bottom: 1rem;
+    font-size: 0.9rem;
+    display: none;
+  }
+  .success {
+    background: rgba(34,197,94,0.1);
+    color: #22c55e;
+    padding: 0.75rem;
+    border-radius: 8px;
+    margin-bottom: 1rem;
+    font-size: 0.9rem;
+    display: none;
+  }
+</style>
+</head>
+<body>
+<div class="auth-container">
+  <div class="logo">
+    <div class="logo-icon">💊</div>
+    <div class="logo-text">Pharma<span>Flow</span></div>
+  </div>
+  <div id="error" class="error"></div>
+  <div id="success" class="success">Registration successful! Redirecting to login...</div>
+  <form id="registerForm">
+    <div class="form-group">
+      <label>Full Name</label>
+      <input type="text" id="name" required/>
+    </div>
+    <div class="form-group">
+      <label>Email</label>
+      <input type="email" id="email" required/>
+    </div>
+    <div class="form-group">
+      <label>Clinic Name</label>
+      <input type="text" id="clinic" required/>
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="password" required minlength="6"/>
+    </div>
+    <div class="form-group">
+      <label>Confirm Password</label>
+      <input type="password" id="confirmPassword" required/>
+    </div>
+    <button type="submit" class="btn">Register</button>
+  </form>
+  <div class="links">
+    <a href="login.html">Already have an account? Login</a>
+  </div>
+</div>
+
+<script>
+const registerForm = document.getElementById('registerForm');
+const errorDiv = document.getElementById('error');
+const successDiv = document.getElementById('success');
+
+registerForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = document.getElementById('name').value.trim();
+  const email = document.getElementById('email').value.trim();
+  const clinic = document.getElementById('clinic').value.trim();
+  const password = document.getElementById('password').value;
+
+  try {
+    const response = await fetch('http://localhost:5000/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, clinic, password })
+    });
+
+    const data = await response.json();
+
+    if (response.ok) {
+      showSuccess();
+      setTimeout(() => {
+        window.location.href = 'login.html';
+      }, 2000);
+    } else {
+      showError(data.error || 'Registration failed');
+    }
+  } catch (error) {
+    showError('Network error. Please try again.');
+  }
+});
+
+function showError(msg) {
+  errorDiv.textContent = msg;
+  errorDiv.style.display = 'block';
+  successDiv.style.display = 'none';
+}
+
+function showSuccess() {
+  successDiv.style.display = 'block';
+  errorDiv.style.display = 'none';
+}
+
+// Check if already logged in
+if (localStorage.getItem('pharmaflow_current_user')) {
+  window.location.href = 'index.html';
+}
+</script>
+</body>
+</html>
