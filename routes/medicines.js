@@ -2,6 +2,11 @@ const express = require('express');
 const { body, validationResult } = require('express-validator');
 const Medicine = require('../models/Medicine');
 const { auth } = require('../middleware/auth');
+const { syncSupplierAlertsForUser } = require('../services/supplierAlertService');
+const {
+  getSuppliersForUser,
+  updateSupplierByIdForUser
+} = require('../services/supplierAlertService');
 
 const router = express.Router();
 
@@ -10,6 +15,12 @@ let inMemoryMedicines = [];
 
 // Check if using in-memory DB
 const isInMemory = () => !require('mongoose').connection.readyState;
+
+const syncAlertsIfMongo = async userId => {
+  if (isInMemory()) return;
+  const allMedicines = await Medicine.find({ user: userId });
+  await syncSupplierAlertsForUser(userId, allMedicines);
+};
 
 // Get all medicines for user
 router.get('/', auth, async (req, res) => {
@@ -61,6 +72,7 @@ router.post('/', auth, [
     });
 
     await medicine.save();
+    await syncAlertsIfMongo(req.user._id);
     res.status(201).json(medicine);
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
@@ -105,6 +117,7 @@ router.put('/:id', auth, [
       return res.status(404).json({ error: 'Medicine not found' });
     }
 
+    await syncAlertsIfMongo(req.user._id);
     res.json(medicine);
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
@@ -132,6 +145,7 @@ router.delete('/:id', auth, async (req, res) => {
       return res.status(404).json({ error: 'Medicine not found' });
     }
 
+    await syncAlertsIfMongo(req.user._id);
     res.json({ message: 'Medicine deleted successfully' });
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
@@ -183,6 +197,57 @@ router.get('/stats', auth, async (req, res) => {
     };
 
     res.json(stats);
+  } catch (error) {
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Get supplier alerts for low/critical stock
+router.get('/supplier-alerts', auth, async (req, res) => {
+  try {
+    if (isInMemory()) {
+      return res.json([]);
+    }
+    const { getSupplierAlertsForUser } = require('../services/supplierAlertService');
+    const alerts = await getSupplierAlertsForUser(req.user._id);
+    res.json(alerts);
+  } catch (error) {
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Get supplier list from supplier database
+router.get('/suppliers', auth, async (req, res) => {
+  try {
+    if (isInMemory()) {
+      return res.json([]);
+    }
+    const suppliers = await getSuppliersForUser(req.user._id);
+    res.json(suppliers);
+  } catch (error) {
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Edit supplier details
+router.put('/suppliers/:id', auth, [
+  body('name').trim().isLength({ min: 1 }).withMessage('Supplier name is required'),
+  body('contactEmail').optional({ nullable: true }).custom(v => !v || /\S+@\S+\.\S+/.test(v)).withMessage('Valid email required'),
+  body('contactPhone').optional({ nullable: true }).custom(v => !v || String(v).trim().length >= 3).withMessage('Valid phone required')
+], async (req, res) => {
+  try {
+    if (isInMemory()) {
+      return res.status(400).json({ error: 'Supplier database unavailable in demo mode' });
+    }
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+    const supplier = await updateSupplierByIdForUser(req.user._id, req.params.id, req.body);
+    if (!supplier) {
+      return res.status(404).json({ error: 'Supplier not found' });
+    }
+    res.json(supplier);
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
   }

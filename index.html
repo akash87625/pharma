@@ -418,6 +418,7 @@
   }
   @keyframes slideIn { from{ opacity:0; transform:translateX(20px); } to{ opacity:1; transform:translateX(0); } }
   .reorder-item:hover { border-color: var(--border2); }
+  .reorder-item.is-low { border-left: 3px solid var(--low); }
   .reorder-item.is-expired { border-left: 3px solid var(--expired); }
   .reorder-item.is-critical { border-left: 3px solid var(--critical); }
   .reorder-med-name { font-weight: 600; font-size: 0.88rem; margin-bottom: 0.3rem; }
@@ -437,6 +438,27 @@
     font-size: 0.68rem;
     color: var(--accent);
     margin-top: 0.4rem;
+  }
+  .alert-actions {
+    display: flex;
+    gap: 0.4rem;
+    margin-top: 0.55rem;
+    flex-wrap: wrap;
+  }
+  .mini-btn {
+    border: 1px solid var(--border2);
+    background: var(--bg2);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.66rem;
+    font-family: var(--mono);
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+  .mini-btn:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
   }
 
   /* ===================== MODAL ===================== */
@@ -701,7 +723,9 @@
       <option value="expired">Expired</option>
     </select>
     <button class="btn btn-primary" onclick="openAddModal()">＋ Add Medicine</button>
+    <button class="btn btn-ghost" onclick="document.getElementById('bulkUploadInput').click()">⬆ Upload File</button>
     <button class="btn btn-outline" onclick="openReorderModal()">📋 Reorder List</button>
+    <input type="file" id="bulkUploadInput" accept=".csv,.xlsx,.xls" style="display:none;" onchange="handleBulkUpload(event)"/>
   </div>
 
   <!-- Two Column -->
@@ -753,6 +777,36 @@
           <div class="empty-state" style="padding:2rem;">
             <div class="es-icon">✅</div>
             <p>All stock levels are fine!</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-head" style="margin-top:1rem;background:var(--bg2);border:1px solid var(--border);border-radius:var(--card-r) var(--card-r) 0 0;border-bottom:none;">
+        <div class="panel-title">
+          📨 Supplier Alerts Sent
+          <span class="panel-count" id="supplierAlertCount">0 items</span>
+        </div>
+      </div>
+      <div class="panel" style="border-radius:0 0 var(--card-r) var(--card-r);">
+        <div style="padding:1rem;" id="supplierAlertsSidebar">
+          <div class="empty-state" style="padding:2rem;">
+            <div class="es-icon">📭</div>
+            <p>No supplier alerts sent yet.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-head" style="margin-top:1rem;background:var(--bg2);border:1px solid var(--border);border-radius:var(--card-r) var(--card-r) 0 0;border-bottom:none;">
+        <div class="panel-title">
+          🏢 Supplier Database
+          <span class="panel-count" id="supplierCount">0 items</span>
+        </div>
+      </div>
+      <div class="panel" style="border-radius:0 0 var(--card-r) var(--card-r);">
+        <div style="padding:1rem;" id="supplierListSidebar">
+          <div class="empty-state" style="padding:2rem;">
+            <div class="es-icon">📇</div>
+            <p>No suppliers found.</p>
           </div>
         </div>
       </div>
@@ -872,9 +926,38 @@
   </div>
 </div>
 
+<!-- ===== SUPPLIER EDIT MODAL ===== -->
+<div class="modal-overlay" id="supplierModal">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-header">
+      <div class="modal-title">✏ Edit Supplier</div>
+      <button class="modal-close" onclick="closeSupplierModal()">✕</button>
+    </div>
+    <div class="form-grid" style="grid-template-columns:1fr;">
+      <div class="form-group">
+        <label>Supplier Name *</label>
+        <input type="text" id="sName" />
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="sEmail" />
+      </div>
+      <div class="form-group">
+        <label>Phone</label>
+        <input type="text" id="sPhone" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeSupplierModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveSupplier()">💾 Save Supplier</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== TOAST ===== -->
 <div id="toast"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 /* ==================== AUTH CHECK ==================== */
 const token = localStorage.getItem('pharmaflow_token');
@@ -933,6 +1016,9 @@ function closeReorderModal() {
 
 /* ==================== DATA STORE ==================== */
 let medicines = [];
+let supplierAlerts = [];
+let suppliers = [];
+let editingSupplierId = null;
 let editingId = null;
 let deleteId = null;
 let sortField = 'name';
@@ -988,7 +1074,14 @@ function save() {
 
 async function loadMedicines() {
   try {
-    medicines = await apiRequest('/medicines');
+    const [medicinesData, supplierAlertsData, suppliersData] = await Promise.all([
+      apiRequest('/medicines'),
+      apiRequest('/medicines/supplier-alerts').catch(() => []),
+      apiRequest('/medicines/suppliers').catch(() => [])
+    ]);
+    medicines = medicinesData;
+    supplierAlerts = Array.isArray(supplierAlertsData) ? supplierAlertsData : [];
+    suppliers = Array.isArray(suppliersData) ? suppliersData : [];
     render();
   } catch (error) {
     console.error('Failed to load medicines:', error);
@@ -1084,6 +1177,340 @@ function openEditModal(id) {
   document.getElementById('medModal').classList.add('open');
 }
 
+const VALID_CATEGORIES = [
+  'Antibiotic',
+  'Antidiabetic',
+  'Antihypertensive',
+  'Analgesic',
+  'Antacid',
+  'Antihistamine',
+  'Vitamin / Supplement',
+  'Cardiovascular',
+  'Respiratory',
+  'Other'
+];
+
+const VALID_UNITS = [
+  'Tablets',
+  'Capsules',
+  'mL',
+  'Vials',
+  'Strips',
+  'Sachets',
+  'Bottles',
+  'Units'
+];
+
+function detectDelimiter(line) {
+  const options = [',', ';', '\t', '|'];
+  let best = ',';
+  let bestCount = -1;
+  for (const ch of options) {
+    const count = line.split(ch).length - 1;
+    if (count > bestCount) {
+      best = ch;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+function splitDelimitedLine(line, delimiter) {
+  const values = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+      continue;
+    }
+    if (ch === delimiter && !inQuotes) {
+      values.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  values.push(current.trim());
+  return values;
+}
+
+function normalizeHeader(header) {
+  return (header || '').replace(/^\uFEFF/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function normalizeValue(value) {
+  return (value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function parseNumber(value) {
+  if (value === null || value === undefined) return NaN;
+  const cleaned = String(value).replace(/,/g, '').trim();
+  if (!cleaned) return NaN;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : NaN;
+}
+
+function parseDateToIso(value) {
+  if (!value) return '';
+  const raw = String(value).trim();
+  if (!raw) return '';
+
+  // Excel serial date support
+  if (/^\d+(\.\d+)?$/.test(raw)) {
+    const serial = Number(raw);
+    if (serial > 20000 && serial < 100000) {
+      const epoch = new Date(Date.UTC(1899, 11, 30));
+      const date = new Date(epoch.getTime() + serial * 86400000);
+      return date.toISOString().slice(0, 10);
+    }
+  }
+
+  // dd/mm/yyyy or dd-mm-yyyy
+  const dm = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dm) {
+    const day = Number(dm[1]);
+    const month = Number(dm[2]) - 1;
+    const year = Number(dm[3]);
+    const date = new Date(Date.UTC(year, month, day));
+    if (!Number.isNaN(date.getTime())) return date.toISOString().slice(0, 10);
+  }
+
+  const parsed = new Date(raw);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toISOString().slice(0, 10);
+  }
+  return '';
+}
+
+function mapToEnum(value, validValues) {
+  if (!value) return '';
+  const normalizedInput = normalizeValue(value);
+  const direct = validValues.find(v => normalizeValue(v) === normalizedInput);
+  if (direct) return direct;
+
+  const aliasMap = {
+    tablet: 'Tablets',
+    tab: 'Tablets',
+    capsule: 'Capsules',
+    vial: 'Vials',
+    strip: 'Strips',
+    sachet: 'Sachets',
+    bottle: 'Bottles',
+    unit: 'Units',
+    ml: 'mL',
+    antibiotics: 'Antibiotic',
+    antidiabetics: 'Antidiabetic',
+    antihypertensives: 'Antihypertensive',
+    analgesics: 'Analgesic',
+    antacids: 'Antacid',
+    antihistamines: 'Antihistamine',
+    vitamin: 'Vitamin / Supplement',
+    vitaminsupplement: 'Vitamin / Supplement',
+    supplements: 'Vitamin / Supplement',
+    cardio: 'Cardiovascular'
+  };
+
+  return aliasMap[normalizedInput] || '';
+}
+
+function getHeaderIndex(headers, aliases) {
+  for (const alias of aliases) {
+    const idx = headers.indexOf(alias);
+    if (idx !== -1) return idx;
+  }
+  for (let i = 0; i < headers.length; i++) {
+    const header = headers[i];
+    for (const alias of aliases) {
+      if (header.includes(alias) || alias.includes(header)) {
+        return i;
+      }
+    }
+  }
+  return -1;
+}
+
+function convertCsvRowToPayload(rawHeaders, rowValues) {
+  const headers = rawHeaders.map(normalizeHeader);
+
+  let idxName = getHeaderIndex(headers, [
+    'name',
+    'medicinename',
+    'medicine',
+    'drugname',
+    'productname',
+    'itemname',
+    'brandname',
+    'genericname'
+  ]);
+  const idxCategory = getHeaderIndex(headers, [
+    'category',
+    'type',
+    'class',
+    'group',
+    'therapeuticcategory',
+    'therapeuticclass'
+  ]);
+  const idxUnit = getHeaderIndex(headers, ['unit', 'uom', 'packunit', 'dosageunit']);
+  const idxQty = getHeaderIndex(headers, [
+    'quantity',
+    'currentquantity',
+    'currentqty',
+    'currentquality',
+    'stock',
+    'currentstock',
+    'availablestock',
+    'availableqty',
+    'balance'
+  ]);
+  const idxThreshold = getHeaderIndex(headers, [
+    'threshold',
+    'minimumthreshold',
+    'minimunthreshold',
+    'minthreshold',
+    'minimumstock',
+    'minstock',
+    'reorderlevel',
+    'alertlevel'
+  ]);
+  const idxExpiry = getHeaderIndex(headers, [
+    'expiry',
+    'expirydate',
+    'expdate',
+    'expirationdate',
+    'dateofexpiry'
+  ]);
+  const idxSupplier = getHeaderIndex(headers, [
+    'supplier',
+    'supplierdetail',
+    'supplierdetails',
+    'vendor',
+    'vendorname',
+    'company'
+  ]);
+
+  // Fallback: if a name header was not detected, use the first non-empty text-like column.
+  if (idxName === -1) {
+    const firstTextColumn = rowValues.findIndex(v => {
+      const text = String(v || '').trim();
+      return text && Number.isNaN(Number(text));
+    });
+    if (firstTextColumn !== -1) idxName = firstTextColumn;
+  }
+
+  const mappedCategory = idxCategory >= 0 ? mapToEnum(rowValues[idxCategory], VALID_CATEGORIES) : '';
+  const mappedUnit = idxUnit >= 0 ? mapToEnum(rowValues[idxUnit], VALID_UNITS) : '';
+
+  const payload = {
+    name: idxName >= 0 ? (rowValues[idxName] || '').trim() : '',
+    category: mappedCategory || 'Other',
+    unit: mappedUnit || 'Units',
+    quantity: idxQty >= 0 ? parseNumber(rowValues[idxQty]) : NaN,
+    threshold: idxThreshold >= 0 ? parseNumber(rowValues[idxThreshold]) : NaN,
+    expiry: idxExpiry >= 0 ? parseDateToIso(rowValues[idxExpiry]) : '',
+    supplier: idxSupplier >= 0 ? (rowValues[idxSupplier] || '').trim() : undefined
+  };
+
+  return payload;
+}
+
+async function handleBulkUpload(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+
+  try {
+    const fileName = (file.name || '').toLowerCase();
+    let headers = [];
+    let rows = [];
+
+    if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
+      if (typeof XLSX === 'undefined') {
+        toast('❌ Excel parser not loaded. Please refresh and try again.', 'critical');
+        return;
+      }
+
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: 'array' });
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      const sheetRows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, raw: false, defval: '' });
+
+      const normalizedRows = sheetRows
+        .map(r => (Array.isArray(r) ? r : []))
+        .filter(r => r.some(cell => String(cell || '').trim() !== ''));
+
+      if (normalizedRows.length < 2) {
+        toast('❌ Excel file must include header and at least one row', 'critical');
+        return;
+      }
+
+      headers = normalizedRows[0].map(v => String(v || '').trim());
+      rows = normalizedRows.slice(1).map(r => r.map(v => String(v || '').trim()));
+    } else {
+      const text = await file.text();
+      const lines = text
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(Boolean);
+
+      if (lines.length < 2) {
+        toast('❌ CSV must include header and at least one row', 'critical');
+        return;
+      }
+
+      const delimiter = detectDelimiter(lines[0]);
+      headers = splitDelimitedLine(lines[0], delimiter);
+      rows = lines.slice(1).map(line => splitDelimitedLine(line, delimiter));
+    }
+
+    let successCount = 0;
+    let failCount = 0;
+    const errorReasons = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const payload = convertCsvRowToPayload(headers, row);
+      const validationError = validateFormData(payload);
+      if (validationError) {
+        failCount++;
+        if (errorReasons.length < 5) {
+          errorReasons.push(`row ${i + 2}: ${validationError}`);
+        }
+        continue;
+      }
+
+      try {
+        await apiRequest('/medicines', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        successCount++;
+      } catch (error) {
+        failCount++;
+        if (errorReasons.length < 5) {
+          errorReasons.push(`row ${i + 2}: ${error.message || 'API error'}`);
+        }
+      }
+    }
+
+    await loadMedicines();
+    toast(`⬆ Upload complete: ${successCount} added, ${failCount} skipped`, successCount > 0 ? 'ok' : 'critical');
+    if (errorReasons.length > 0) {
+      toast(`ℹ ${errorReasons.join(' | ')}`, 'low');
+    }
+  } catch (error) {
+    toast('❌ Failed to read CSV file', 'critical');
+  } finally {
+    event.target.value = '';
+  }
+}
+
 /* ==================== STATUS LOGIC ==================== */
 function getStatus(med) {
   const today = new Date(); today.setHours(0,0,0,0);
@@ -1127,6 +1554,8 @@ function render() {
   updateStats();
   renderTable(list);
   renderReorderSidebar();
+  renderSupplierAlertsSidebar();
+  renderSupplierListSidebar();
   updateAlertBanner();
 }
 
@@ -1206,7 +1635,7 @@ function renderTable(list) {
 }
 
 function renderReorderSidebar() {
-  const items = medicines.filter(m => ['critical','expired'].includes(getStatus(m)));
+  const items = medicines.filter(m => ['low','critical','expired'].includes(getStatus(m)));
   const el = document.getElementById('reorderSidebar');
   const cnt = document.getElementById('reorderCount');
   cnt.textContent = items.length + ' item' + (items.length !== 1 ? 's' : '');
@@ -1223,7 +1652,7 @@ function renderReorderSidebar() {
     return `<div class="reorder-item is-${s}">
       <div class="reorder-med-name">${m.name}</div>
       <div class="reorder-meta">
-        <span class="status-pill pill-${s}"><span class="pill-dot"></span>${s === 'expired' ? 'Expired' : 'Critical'}</span>
+        <span class="status-pill pill-${s}"><span class="pill-dot"></span>${s === 'expired' ? 'Expired' : s === 'critical' ? 'Critical' : 'Low'}</span>
         <span class="reorder-detail">${m.quantity} ${m.unit} left</span>
         ${dl < 0 ? `<span class="reorder-detail">⛔ exp. ${Math.abs(dl)}d ago</span>` : `<span class="reorder-detail">⚠ ${dl}d left</span>`}
       </div>
@@ -1231,6 +1660,128 @@ function renderReorderSidebar() {
       <div class="reorder-suggest">↻ Suggest reorder: ${suggest} ${m.unit}</div>
     </div>`;
   }).join('') + '</div>';
+}
+
+function renderSupplierAlertsSidebar() {
+  const el = document.getElementById('supplierAlertsSidebar');
+  const countEl = document.getElementById('supplierAlertCount');
+  const alerts = supplierAlerts.slice(0, 8);
+  countEl.textContent = `${supplierAlerts.length} item${supplierAlerts.length !== 1 ? 's' : ''}`;
+
+  if (!alerts.length) {
+    el.innerHTML = '<div class="empty-state" style="padding:2rem;"><div class="es-icon">📭</div><p>No supplier alerts sent yet.</p></div>';
+    return;
+  }
+
+  el.innerHTML = '<div class="reorder-panel">' + alerts.map(a => {
+    const sent = a.sentAt ? new Date(a.sentAt).toLocaleString('en-IN') : '-';
+    return `<div class="reorder-item is-${a.status}">
+      <div class="reorder-med-name">${a.medicineName}</div>
+      <div class="reorder-meta">
+        <span class="status-pill pill-${a.status}"><span class="pill-dot"></span>${a.status === 'critical' ? 'Critical' : 'Low'}</span>
+        <span class="reorder-detail">To: ${a.supplierName}</span>
+      </div>
+      <div class="reorder-detail" style="margin-top:0.3rem;">${a.message}</div>
+      <div class="reorder-detail" style="margin-top:0.3rem;">Sent: ${sent}</div>
+      <div class="alert-actions">
+        <button class="mini-btn" onclick="sendSupplierAlert('${a._id}', 'whatsapp')">WhatsApp</button>
+        <button class="mini-btn" onclick="sendSupplierAlert('${a._id}', 'email')">Email</button>
+        <button class="mini-btn" onclick="sendSupplierAlert('${a._id}', 'sms')">SMS</button>
+      </div>
+    </div>`;
+  }).join('') + '</div>';
+}
+
+function renderSupplierListSidebar() {
+  const el = document.getElementById('supplierListSidebar');
+  const countEl = document.getElementById('supplierCount');
+  countEl.textContent = `${suppliers.length} item${suppliers.length !== 1 ? 's' : ''}`;
+
+  if (!suppliers.length) {
+    el.innerHTML = '<div class="empty-state" style="padding:2rem;"><div class="es-icon">📇</div><p>No suppliers found.</p></div>';
+    return;
+  }
+
+  el.innerHTML = '<div class="reorder-panel">' + suppliers.slice(0, 20).map(s => {
+    return `<div class="reorder-item">
+      <div class="reorder-med-name">${s.name}</div>
+      <div class="reorder-detail">Email: ${s.contactEmail || '-'}</div>
+      <div class="reorder-detail">Phone: ${s.contactPhone || '-'}</div>
+      <div class="alert-actions">
+        <button class="mini-btn" onclick="openSupplierEditModal('${s._id}')">Edit</button>
+      </div>
+    </div>`;
+  }).join('') + '</div>';
+}
+
+function openSupplierEditModal(id) {
+  const supplier = suppliers.find(s => String(s._id) === String(id));
+  if (!supplier) {
+    toast('❌ Supplier not found', 'critical');
+    return;
+  }
+  editingSupplierId = id;
+  document.getElementById('sName').value = supplier.name || '';
+  document.getElementById('sEmail').value = supplier.contactEmail || '';
+  document.getElementById('sPhone').value = supplier.contactPhone || '';
+  document.getElementById('supplierModal').classList.add('open');
+}
+
+function closeSupplierModal() {
+  editingSupplierId = null;
+  document.getElementById('supplierModal').classList.remove('open');
+}
+
+async function saveSupplier() {
+  if (!editingSupplierId) return;
+  const payload = {
+    name: document.getElementById('sName').value.trim(),
+    contactEmail: document.getElementById('sEmail').value.trim(),
+    contactPhone: document.getElementById('sPhone').value.trim()
+  };
+  if (!payload.name) {
+    toast('❌ Supplier name is required', 'critical');
+    return;
+  }
+  try {
+    await apiRequest(`/medicines/suppliers/${editingSupplierId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    closeSupplierModal();
+    await loadMedicines();
+    toast('✅ Supplier updated', 'ok');
+  } catch (error) {
+    toast(`❌ ${error.message || 'Failed to update supplier'}`, 'critical');
+  }
+}
+
+function sendSupplierAlert(alertId, channel) {
+  const alert = supplierAlerts.find(a => String(a._id) === String(alertId));
+  if (!alert) {
+    toast('❌ Alert not found', 'critical');
+    return;
+  }
+
+  const text = encodeURIComponent(alert.message || '');
+  const subject = encodeURIComponent(`PharmaFlow Reorder Alert - ${alert.medicineName || 'Medicine'}`);
+  let url = '';
+
+  if (channel === 'whatsapp') {
+    url = `https://wa.me/?text=${text}`;
+  } else if (channel === 'email') {
+    url = `mailto:?subject=${subject}&body=${text}`;
+  } else if (channel === 'sms') {
+    url = `sms:?&body=${text}`;
+  }
+
+  if (!url) {
+    toast('❌ Unsupported action', 'critical');
+    return;
+  }
+
+  window.open(url, '_blank');
+  toast(`📤 Opened ${channel.toUpperCase()} composer`, 'ok');
 }
 
 function formatDate(d) {
@@ -1292,7 +1843,7 @@ async function clearExpired() {
 
 /* ==================== REORDER MODAL ==================== */
 function openReorderModal() {
-  const items = medicines.filter(m => ['critical','expired'].includes(getStatus(m)));
+  const items = medicines.filter(m => ['low','critical','expired'].includes(getStatus(m)));
   document.getElementById('reorderDate').textContent = new Date().toLocaleString('en-IN');
   const list = document.getElementById('reorderModalList');
 
@@ -1312,7 +1863,7 @@ function openReorderModal() {
             <div class="rm-detail">${m.category} · ${m.supplier || 'N/A'}</div>
           </div>
           <div class="rm-detail">${m.quantity} ${m.unit}</div>
-          <span class="status-pill pill-${s}"><span class="pill-dot"></span>${s === 'expired' ? 'Expired' : 'Critical'}</span>
+          <span class="status-pill pill-${s}"><span class="pill-dot"></span>${s === 'expired' ? 'Expired' : s === 'critical' ? 'Critical' : 'Low'}</span>
           <div class="rm-suggest">↻ ${suggest} ${m.unit}</div>
         </div>`;
       }).join('');
@@ -1325,7 +1876,7 @@ function closeReorderModal() {
 }
 
 function printReorder() {
-  const items = medicines.filter(m => ['critical','expired'].includes(getStatus(m)));
+  const items = medicines.filter(m => ['low','critical','expired'].includes(getStatus(m)));
   const rows = items.map(m => {
     const s = getStatus(m);
     const suggest = m.reorder || Math.ceil(m.threshold * 3);
@@ -1359,7 +1910,7 @@ function exportCSV() {
 }
 
 function exportReorderCSV() {
-  const items = medicines.filter(m => ['critical','expired'].includes(getStatus(m)));
+  const items = medicines.filter(m => ['low','critical','expired'].includes(getStatus(m)));
   if (!items.length) { toast('No reorder items to export', 'low'); return; }
   const headers = ['Medicine','Category','Unit','Current Qty','Min Threshold','Status','Suggest Reorder','Supplier','Batch'];
   const rows = items.map(m => {
@@ -1407,7 +1958,7 @@ function startClock() {
 /* ==================== KEYBOARD SHORTCUTS ==================== */
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    closeModal(); closeReorderModal(); closeDeleteModal();
+    closeModal(); closeReorderModal(); closeDeleteModal(); closeSupplierModal();
   }
   if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
     e.preventDefault();
@@ -1419,7 +1970,7 @@ document.addEventListener('keydown', e => {
 document.querySelectorAll('.modal-overlay').forEach(ov => {
   ov.addEventListener('click', e => {
     if (e.target === ov) {
-      closeModal(); closeReorderModal(); closeDeleteModal();
+      closeModal(); closeReorderModal(); closeDeleteModal(); closeSupplierModal();
     }
   });
 });
